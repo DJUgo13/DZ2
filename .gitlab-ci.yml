@@ -1,0 +1,35 @@
+default:
+  tags:
+    - shepsheliy-06
+
+stages:
+  - check
+
+dockerfile:
+  stage: check
+  image: hadolint/hadolint:latest-alpine
+  script:
+    - hadolint --version
+    - hadolint Dockerfile
+
+app-code:
+  stage: check
+  image: ghcr.io/astral-sh/ruff:alpine
+  script:
+    - ruff --version
+    - ruff check --select E,F,S app.py
+
+deploy-script:
+  stage: check
+  image: koalaman/shellcheck-alpine:stable
+  script:
+    - shellcheck --version
+    - shellcheck deploy.sh
+
+stack-file:
+  stage: check
+  image: docker:cli
+  script:
+    - 'echo "Раннер $CI_RUNNER_DESCRIPTION, проект $CI_PROJECT_PATH, запустил $GITLAB_USER_NAME, слово imagelab"'
+    - "docker info --format 'Работаю на машине {{.Name}}, Docker {{.ServerVersion}}'"
+    - docker stack config -c stack.yaml > /dev/null
