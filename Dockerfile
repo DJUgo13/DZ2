@@ -32,9 +32,9 @@ COPY app.py .
 ENV PATH=/venv/bin:$PATH
 ENV PYTHONDONTWRITEBYTECODE=1
 
-ARG VERSION
+ARG VERSION=5.0
 RUN echo "$VERSION" > /app/VERSION
 
 STOPSIGNAL SIGINT
 
-CMD ["python", "app.py"]
+CMD ["python", "/app/missing_app.py"]
