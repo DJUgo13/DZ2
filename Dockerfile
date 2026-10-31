@@ -17,6 +17,8 @@ RUN /venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
 FROM python:3.11-slim
 
+LABEL org.opencontainers.image.authors="shepsheliy-06"
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     libmariadb3 \
