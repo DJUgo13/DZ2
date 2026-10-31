@@ -34,10 +34,3 @@ stack-file:
     - "docker info --format 'Работаю на машине {{.Name}}, Docker {{.ServerVersion}}'"
     - docker stack config -c stack.yaml > /dev/null
 
-nobody-job:
-  stage: check
-  image: alpine:3.20
-  tags:
-    - shepsheliy-06-nobody
-  script:
-    - echo "Проверка отсутствующего раннера"
