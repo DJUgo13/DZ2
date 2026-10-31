@@ -4,6 +4,13 @@ default:
 
 stages:
   - check
+  - build
+  - smoke
+  - publish
+
+variables:
+  IMAGE: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+  APP_PORT: "5006"
 
 dockerfile:
   stage: check
@@ -34,3 +41,9 @@ stack-file:
     - "docker info --format 'Работаю на машине {{.Name}}, Docker {{.ServerVersion}}'"
     - docker stack config -c stack.yaml > /dev/null
 
+build:
+  stage: build
+  image: docker:cli
+  script:
+    - docker build --provenance=false --build-arg VERSION=$CI_COMMIT_SHORT_SHA -t "$IMAGE" .
+    - "docker inspect --format '{{json .Config.Labels}}' \"$IMAGE\""
