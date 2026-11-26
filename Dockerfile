@@ -37,4 +37,4 @@ RUN echo "$VERSION" > /app/VERSION
 
 STOPSIGNAL SIGINT
 
-CMD ["python", "/app/missing_app.py"]
+CMD ["python", "app.py"]

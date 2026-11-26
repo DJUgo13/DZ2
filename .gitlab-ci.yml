@@ -1,15 +1,17 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+$/'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
 default:
   tags:
     - shepsheliy-06
 
-stages:
-  - check
-  - build
-  - smoke
-  - publish
+stages: [check, build, smoke, publish]
 
 variables:
-  IMAGE: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+  IMAGE: "$CI_REGISTRY_IMAGE:ci-$CI_PIPELINE_ID"
   APP_PORT: "5006"
 
 dockerfile:
@@ -45,26 +47,48 @@ build:
   stage: build
   image: docker:cli
   script:
-    - docker build --provenance=false --build-arg VERSION=$CI_COMMIT_SHORT_SHA -t "$IMAGE" .
-    - "docker inspect --format '{{json .Config.Labels}}' \"$IMAGE\""
+    - docker build --provenance=false --build-arg VERSION="$CI_COMMIT_SHA" --label org.opencontainers.image.revision="$CI_COMMIT_SHA" -t "$IMAGE" .
+    - docker image inspect "$IMAGE" --format '{{.Id}}' > image-id.txt
+  artifacts:
+    paths: [image-id.txt]
 
 smoke:
   stage: smoke
   image: docker:cli
-  services:
-    - name: $IMAGE
-      alias: app
   script:
-    - for i in 1 2 3 4 5 6 7 8 9 10; do wget -qO me.json http://app:$APP_PORT/me && break; sleep 1; done
-    - cat me.json
-    - grep -q "$CI_COMMIT_SHORT_SHA" me.json
-    - grep -q "imagelab" me.json
+    - test "$(docker image inspect "$IMAGE" --format '{{.Id}}')" = "$(cat image-id.txt)"
+    - docker run -d --pull=never --network none --name "shepsheliy-06-smoke-$CI_JOB_ID" -e APP_PORT="$APP_PORT" "$IMAGE"
+    - |
+      ready=0
+      for attempt in $(seq 1 30); do
+        if docker exec -e EXPECTED_SHA="$CI_COMMIT_SHA" "shepsheliy-06-smoke-$CI_JOB_ID" \
+          python -c 'import json,os,urllib.request; base="http://127.0.0.1:5006"; root=urllib.request.urlopen(base+"/",timeout=2).read().decode(); me=json.load(urllib.request.urlopen(base+"/me",timeout=2)); assert me["version"]==os.environ["EXPECTED_SHA"],me; assert me["marker"]=="imagelab",me; assert me["student"]=="Шепшелий Богдан",me; assert me["group"]=="БИСТ-23-ПО-1",me; assert "imagelab" in root,root; print(json.dumps({"root":root,"me":me},ensure_ascii=False,indent=2))' > smoke.json; then
+          ready=1
+          break
+        fi
+        sleep 1
+      done
+      test "$ready" = 1
+    - cat smoke.json
+  after_script:
+    - docker logs "shepsheliy-06-smoke-$CI_JOB_ID" || true
+    - docker rm -f "shepsheliy-06-smoke-$CI_JOB_ID" || true
+  artifacts:
+    paths: [smoke.json]
 
 publish:
   stage: publish
   image: docker:cli
   script:
+    - test "$(docker image inspect "$IMAGE" --format '{{.Id}}')" = "$(cat image-id.txt)"
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker push "$IMAGE"
-    - docker tag "$IMAGE" "$CI_REGISTRY_IMAGE:latest"
-    - docker push "$CI_REGISTRY_IMAGE:latest"
+    - |
+      if [ -n "$CI_COMMIT_TAG" ]; then
+        docker tag "$IMAGE" "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
+        docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
+      else
+        docker tag "$IMAGE" "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        docker tag "$IMAGE" "$CI_REGISTRY_IMAGE:dev"
+        docker push "$CI_REGISTRY_IMAGE:dev"
+      fi

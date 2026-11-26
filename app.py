@@ -116,7 +116,7 @@ def with_db(action):
 
 @app.get("/")
 def index():
-    return "probe: %s, хост %s\n" % (MARKER, socket.gethostname())
+    return "Первый выпуск probe: %s, хост %s\n" % (MARKER, socket.gethostname())
 
 
 @app.get("/me")
