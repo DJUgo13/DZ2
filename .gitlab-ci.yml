@@ -85,12 +85,21 @@ publish:
     name: quay.io/skopeo/stable:latest
     entrypoint: [""]
   script:
-    - skopeo inspect --raw "docker-daemon:$IMAGE" | grep -F "$(cat image-id.txt)"
-    - echo "$CI_REGISTRY_PASSWORD" | skopeo login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - skopeo inspect --raw "docker-daemon:$IMAGE" | grep -Fq "$(cat image-id.txt)"
+    - |
+      logged_in=0
+      for attempt in 1 2 3 4 5; do
+        if echo "$CI_REGISTRY_PASSWORD" | skopeo login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; then
+          logged_in=1
+          break
+        fi
+        sleep 2
+      done
+      test "$logged_in" = 1
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then
-        skopeo copy --retry-times 3 "docker-daemon:$IMAGE" "docker://$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
+        skopeo copy --image-parallel-copies 1 --dest-precompute-digests --retry-times 5 --retry-delay 2s "docker-daemon:$IMAGE" "docker://$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
       else
-        skopeo copy --retry-times 3 "docker-daemon:$IMAGE" "docker://$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
-        skopeo copy --retry-times 3 "docker-daemon:$IMAGE" "docker://$CI_REGISTRY_IMAGE:dev"
+        skopeo copy --image-parallel-copies 1 --dest-precompute-digests --retry-times 5 --retry-delay 2s "docker-daemon:$IMAGE" "docker://$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        skopeo copy --image-parallel-copies 1 --dest-precompute-digests --retry-times 5 --retry-delay 2s "docker-daemon:$IMAGE" "docker://$CI_REGISTRY_IMAGE:dev"
       fi
